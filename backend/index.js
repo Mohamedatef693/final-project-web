@@ -1,5 +1,6 @@
 // Recipe Sharing - Express server: serves the front end and the API from one address.
 const path = require('path');
+const fs = require('fs');
 const express = require('express');
 const db = require('./db');
 
@@ -40,8 +41,11 @@ app.use((req, res, next) => {
   next();
 });
 
-// Serve the front-end pages (user side + /admin)
-app.use(express.static(path.join(__dirname, '..', 'frontend')));
+// Railway builds from /backend, so include a bundled copy for hosted deployments.
+// Locally, keep serving the original top-level frontend folder.
+const bundledFrontend = path.join(__dirname, 'frontend');
+const localFrontend = path.join(__dirname, '..', 'frontend');
+app.use(express.static(fs.existsSync(bundledFrontend) ? bundledFrontend : localFrontend));
 
 // ---------- Helpers ----------
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
