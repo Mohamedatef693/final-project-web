@@ -28,7 +28,8 @@ async function initializeDemoDatabase() {
       throw new Error('Public demo database is not empty and is missing required tables.');
     }
 
-    const schemaPath = path.join(__dirname, '..', 'database', 'schema-hosted.sql');
+    // Railway builds from /backend, so keep the hosted schema inside that build root.
+    const schemaPath = path.join(__dirname, 'database', 'schema-hosted.sql');
     const schema = fs.readFileSync(schemaPath, 'utf8');
     await connection.query(schema);
     console.log('Public demo database initialized with sample data.');
