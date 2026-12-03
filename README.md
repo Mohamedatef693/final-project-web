@@ -59,6 +59,25 @@ One category has many recipes; recipes and ingredients are many-to-many; one rec
 ## Postman
 Import `postman/collection.json` (variable `baseUrl = http://localhost:3000`) and run the collection with the server running.
 
+## Public demo deployment (Railway)
+The app can run as one Node.js service connected to a Railway MySQL service:
+
+1. Create a Railway project and add a MySQL service named `MySQL`.
+2. Deploy this GitHub repository as a Node.js service with root directory `/backend`.
+3. Set the start command to `npm run db:init && npm start`.
+4. Add these variables to the Node.js service, referencing the MySQL service:
+
+   | Variable | Value |
+   |----------|-------|
+   | `PUBLIC_DEMO_MODE` | `true` |
+   | `DB_HOST` | `${{MySQL.MYSQLHOST}}` |
+   | `DB_PORT` | `${{MySQL.MYSQLPORT}}` |
+   | `DB_USER` | `${{MySQL.MYSQLUSER}}` |
+   | `DB_PASSWORD` | `${{MySQL.MYSQLPASSWORD}}` |
+   | `DB_NAME` | `${{MySQL.MYSQLDATABASE}}` |
+
+The first start initializes an empty database with the sample data. Public demo mode hides the admin pages, blocks admin-only endpoints and message submissions, and omits reviewer email addresses from public API responses. Local XAMPP behavior stays unchanged when `PUBLIC_DEMO_MODE` is unset.
+
 
 ## Images
 Recipe photos are real photos from Wikimedia Commons, saved locally (works offline). See IMAGE_CREDITS.md.

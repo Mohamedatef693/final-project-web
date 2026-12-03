@@ -5,9 +5,34 @@ const db = require('./db');
 
 const app = express();
 const PORT = process.env.PORT || 3000;
+const PUBLIC_DEMO_MODE = process.env.PUBLIC_DEMO_MODE === 'true';
 
 // ---------- Middleware ----------
 app.use(express.json());
+
+// The public demo has no admin login, so keep its admin UI and admin APIs private.
+app.use('/admin', (req, res, next) => {
+  if (PUBLIC_DEMO_MODE) return res.status(404).send('The admin area is unavailable in the public demo.');
+  next();
+});
+
+app.use((req, res, next) => {
+  if (!PUBLIC_DEMO_MODE) return next();
+
+  const method = req.method;
+  const pathname = req.path;
+  const blocked = pathname === '/stats'
+    || pathname.startsWith('/ingredients')
+    || pathname.startsWith('/messages')
+    || (pathname === '/recipes' && ['POST', 'PUT', 'DELETE'].includes(method))
+    || (pathname.startsWith('/recipes/') && ['PUT', 'DELETE'].includes(method))
+    || (pathname === '/categories' && method !== 'GET')
+    || pathname.startsWith('/categories/')
+    || (pathname.startsWith('/reviews/') && ['PATCH', 'DELETE'].includes(method));
+
+  if (blocked) return res.status(404).json({ error: 'Route not found' });
+  next();
+});
 
 // Logger: prints the method and URL of every request
 app.use((req, res, next) => {
@@ -180,13 +205,19 @@ app.get('/reviews', wrap(async (req, res) => {
   const where = [];
   const params = [];
   if (req.query.search) {
-    where.push('(rv.email LIKE ? OR rv.name LIKE ? OR rv.comment LIKE ? OR r.title LIKE ?)');
+    where.push(PUBLIC_DEMO_MODE
+      ? '(rv.name LIKE ? OR rv.comment LIKE ? OR r.title LIKE ?)'
+      : '(rv.email LIKE ? OR rv.name LIKE ? OR rv.comment LIKE ? OR r.title LIKE ?)');
     const s = '%' + req.query.search + '%';
-    params.push(s, s, s, s);
+    params.push(...(PUBLIC_DEMO_MODE ? [s, s, s] : [s, s, s, s]));
   }
   if (req.query.status) { where.push('rv.status = ?'); params.push(req.query.status); }
   if (req.query.recipe_id) { where.push('rv.recipe_id = ?'); params.push(Number(req.query.recipe_id)); }
-  let sql = `SELECT rv.id, rv.recipe_id, r.title AS recipe_title, rv.name, rv.email, rv.rating, rv.comment, rv.status
+  if (PUBLIC_DEMO_MODE) where.push("rv.status = 'visible'");
+  const reviewFields = PUBLIC_DEMO_MODE
+    ? 'rv.id, rv.recipe_id, r.title AS recipe_title, rv.name, rv.rating, rv.comment, rv.status'
+    : 'rv.id, rv.recipe_id, r.title AS recipe_title, rv.name, rv.email, rv.rating, rv.comment, rv.status';
+  let sql = `SELECT ${reviewFields}
              FROM reviews rv JOIN recipes r ON r.id = rv.recipe_id`;
   if (where.length) sql += ' WHERE ' + where.join(' AND ');
   sql += ' ORDER BY rv.id DESC';
@@ -196,9 +227,14 @@ app.get('/reviews', wrap(async (req, res) => {
 }));
 
 app.get('/reviews/:id', wrap(async (req, res) => {
+  const reviewFields = PUBLIC_DEMO_MODE
+    ? 'rv.id, rv.recipe_id, r.title AS recipe_title, rv.name, rv.rating, rv.comment, rv.status'
+    : 'rv.id, rv.recipe_id, r.title AS recipe_title, rv.name, rv.email, rv.rating, rv.comment, rv.status';
   const [rows] = await db.query(
-    `SELECT rv.id, rv.recipe_id, r.title AS recipe_title, rv.name, rv.email, rv.rating, rv.comment, rv.status
-     FROM reviews rv JOIN recipes r ON r.id = rv.recipe_id WHERE rv.id = ?`, [req.params.id]);
+    `SELECT ${reviewFields}
+     FROM reviews rv JOIN recipes r ON r.id = rv.recipe_id
+     WHERE rv.id = ? ${PUBLIC_DEMO_MODE ? "AND rv.status = 'visible'" : ''}`,
+    [req.params.id]);
   if (!rows.length) return notFound(res, 'Review');
   res.json(rows[0]);
 }));
